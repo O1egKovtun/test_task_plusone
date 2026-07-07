@@ -1,0 +1,589 @@
+{
+  "name": "plusone — AI News Digest + Client Customization",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * 1,3,5"
+            }
+          ]
+        }
+      },
+      "id": "node-1",
+      "name": "1. Розклад запуску (Пн/Ср/Пт 08:00)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [0, 400]
+    },
+    {
+      "parameters": {
+        "url": "https://openai.com/news/rss.xml",
+        "options": {}
+      },
+      "id": "node-2",
+      "name": "2. RSS OpenAI",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1,
+      "position": [220, 0]
+    },
+    {
+      "parameters": {
+        "url": "https://www.anthropic.com/rss.xml",
+        "options": {}
+      },
+      "id": "node-3",
+      "name": "3. RSS Anthropic",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1,
+      "position": [220, 120]
+    },
+    {
+      "parameters": {
+        "url": "https://blog.google/technology/ai/rss/",
+        "options": {}
+      },
+      "id": "node-4",
+      "name": "4. RSS Google AI Blog",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1,
+      "position": [220, 240]
+    },
+    {
+      "parameters": {
+        "url": "https://techcrunch.com/category/artificial-intelligence/feed/",
+        "options": {}
+      },
+      "id": "node-5",
+      "name": "5. RSS TechCrunch AI",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1,
+      "position": [220, 360]
+    },
+    {
+      "parameters": {
+        "url": "https://venturebeat.com/category/ai/feed/",
+        "options": {}
+      },
+      "id": "node-6",
+      "name": "6. RSS VentureBeat AI",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1,
+      "position": [220, 480]
+    },
+    {
+      "parameters": {
+        "url": "https://www.google.com/alerts/feeds/ВАШ_ALERT_ID/ВАШ_FEED_ID",
+        "options": {}
+      },
+      "id": "node-7",
+      "name": "7. RSS Google Alerts (AI)",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1,
+      "position": [220, 600]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.perplexity.ai/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"sonar\",\n  \"messages\": [\n    {\"role\": \"system\", \"content\": \"Знайди 5-8 найважливіших новин у сфері AI за останні 3 дні, релевантних для бізнесу, маркетингу та комунікацій. Для кожної: назва, коротко суть, посилання на джерело. Не вигадуй новин — лише реальні, з посиланнями.\"},\n    {\"role\": \"user\", \"content\": \"AI news last 3 days, business/marketing/communications relevance\"}\n  ]\n}"
+      },
+      "id": "node-8",
+      "name": "8. Perplexity Sonar: пошук трендів AI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [220, 720]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combinationMode": "multiplex",
+        "numberInputs": 7,
+        "options": {}
+      },
+      "id": "node-9",
+      "name": "9. Об'єднати всі джерела",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2,
+      "position": [460, 400]
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "jsCode": "// Приводимо всі новини (RSS + Perplexity) до єдиного формату\nconst out = [];\nfor (const item of $input.all()) {\n  const j = item.json;\n  out.push({\n    json: {\n      title: j.title || j.contentSnippet?.slice(0,80) || 'Без назви',\n      link: j.link || j.url || '',\n      source: j.creator || j.source || 'Perplexity',\n      publishedDate: j.isoDate || j.pubDate || new Date().toISOString(),\n      snippet: j.contentSnippet || j.content || j.summary || ''\n    }\n  });\n}\nreturn out;"
+      },
+      "id": "node-10",
+      "name": "10. Нормалізація даних (Code)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [680, 400]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ new Date($json.publishedDate) }}",
+              "rightValue": "={{ new Date(Date.now() - 4*24*60*60*1000) }}",
+              "operator": {
+                "type": "dateTime",
+                "operation": "after"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "node-11",
+      "name": "11. Фільтр за датою (останні 4 дні)",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 1,
+      "position": [900, 400]
+    },
+    {
+      "parameters": {
+        "resource": "chat",
+        "operation": "create",
+        "modelId": {
+          "value": "gpt-4o-mini"
+        },
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "Ти — асистент-редактор, який працює СУВОРО у межах наданих даних. Ніколи не додавай фактів, яких немає у вхідному списку новин. Завдання: згрупуй новини, що описують ОДНУ й ту саму подію з різних джерел, в один кластер. Для кожного кластера вкажи: об'єднану назву, масив source_links (усі джерела кластера), кількість незалежних джерел (source_count). Унікальна новина = кластер з одним джерелом. Поверни ЛИШЕ JSON-масив кластерів, без пояснень і без markdown."
+            },
+            {
+              "role": "user",
+              "content": "={{ JSON.stringify($input.all().map(i => i.json)) }}"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.1
+        }
+      },
+      "id": "node-12",
+      "name": "12. AI: Дедублікація та кластеризація",
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1,
+      "position": [1120, 400]
+    },
+    {
+      "parameters": {
+        "resource": "chat",
+        "operation": "create",
+        "modelId": {
+          "value": "gpt-4o-mini"
+        },
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "Ти — редактор AI-розсилки для бізнес-, маркетингових і комунікаційних команд агенції plusone. Оціни кожен кластер новин, отриманий на вході, за релевантністю для цієї аудиторії за шкалою 1-10 (враховуй масштаб впливу, новизну, практичну застосовність для бізнесу). Обери 3-5 кластерів з найвищою оцінкою. Використовуй ЛИШЕ дані з вхідного масиву — нічого не додавай від себе. Поверни ЛИШЕ JSON-масив обраних новин з полями: title, score, reason_for_selection, source_links, source_count."
+            },
+            {
+              "role": "user",
+              "content": "={{ $json.output || $json.message }}"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "node-13",
+      "name": "13. AI: Ранжування і відбір топ 3-5",
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1,
+      "position": [1340, 400]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.source_links[0] }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "node-14",
+      "name": "14. Отримати повний текст джерела",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1560, 400]
+    },
+    {
+      "parameters": {
+        "resource": "chat",
+        "operation": "create",
+        "modelId": {
+          "value": "gpt-4o-mini"
+        },
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "Ти працюєш СУВОРО в межах наданого тексту джерела (full_article_text) та метаданих новини. Сформуй блок розсилки за структурою:\n1) Що сталося — 2-3 речення НА ОСНОВІ тексту джерела;\n2) Чому це важливо;\n3) Кого це може зачепити — обери лише релевантні сегменти з переліку: банк, FMCG-компанія, благодійний фонд, освітній проєкт, державна інституція, комунікаційна команда великої організації;\n4) Що з цим може зробити бізнес/комунікаційна/маркетингова команда — 2-3 конкретні дії.\nВАЖЛИВО: якщо джерело не підтверджує якийсь факт — прямо напиши 'дані відсутні у джерелі', НЕ вигадуй. Вкажи source_count і confidence: high (2+ незалежних джерела), medium (1 джерело з прямим цитуванням), low (потребує ручної перевірки редактором). Поверни ЛИШЕ JSON: {what_happened, why_it_matters, who_is_affected, business_actions, source_count, confidence, source_links}."
+            },
+            {
+              "role": "user",
+              "content": "={{ 'full_article_text: ' + $json.data + '\\n\\nmetadata: ' + JSON.stringify($('13. AI: Ранжування і відбір топ 3-5').item.json) }}"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.1
+        }
+      },
+      "id": "node-15",
+      "name": "15. AI: Перевірка фактажу і чернетка блоку",
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1,
+      "position": [1780, 400]
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "jsCode": "// Формуємо єдиний текстовий дайджест з усіх блоків\nconst items = $input.all().map(i => i.json);\nlet digest = `AI-РОЗСИЛКА plusone — ${new Date().toLocaleDateString('uk-UA')}\\n\\n`;\nitems.forEach((it, idx) => {\n  digest += `${idx+1}. ${it.what_happened}\\n`;\n  digest += `Чому важливо: ${it.why_it_matters}\\n`;\n  digest += `Кого стосується: ${it.who_is_affected}\\n`;\n  digest += `Дії бізнесу: ${it.business_actions}\\n`;\n  digest += `Джерела (${it.source_count}), впевненість: ${it.confidence}\\n\\n`;\n});\nreturn [{ json: { digest, itemCount: items.length, generatedAt: new Date().toISOString() } }];"
+      },
+      "id": "node-16",
+      "name": "16. Збірка фінальної чернетки (Code)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [2000, 400]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "value": "ВАШ_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "value": "Draft Review"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Дата": "={{ $json.generatedAt }}",
+            "Текст чернетки": "={{ $json.digest }}",
+            "Кількість новин": "={{ $json.itemCount }}",
+            "Статус": "На перевірці"
+          }
+        }
+      },
+      "id": "node-17",
+      "name": "17. Google Sheets: зберегти чернетку",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 1,
+      "position": [2220, 400]
+    },
+    {
+      "parameters": {
+        "chatId": "ВАШ_CHAT_ID_РЕДАКТОРА",
+        "text": "=Готова нова чернетка AI-розсилки ({{$json.itemCount}} новин). Перевірте у Google Sheets і надішліть /approve для фінального відправлення.",
+        "additionalFields": {}
+      },
+      "id": "node-18",
+      "name": "18. Telegram: сповіщення редактору",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [2440, 400]
+    },
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ]
+      },
+      "id": "node-19",
+      "name": "19. Telegram Trigger: команда /approve",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1,
+      "position": [2440, 620]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "ВАШ_СПИСОК_РОЗСИЛКИ@example.com",
+        "subject": "=AI-дайджест plusone — {{$now.format('dd.MM.yyyy')}}",
+        "message": "={{ $('16. Збірка фінальної чернетки (Code)').item.json.digest }}",
+        "options": {}
+      },
+      "id": "node-20",
+      "name": "20. Gmail: надіслати фінальну розсилку",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 1,
+      "position": [2660, 620]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "customize-news",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "node-21",
+      "name": "21. Webhook: /customize-news",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [0, 1000]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "name": "news_item",
+              "value": "={{ $json.body.news_item }}",
+              "type": "object"
+            },
+            {
+              "name": "client_profile",
+              "value": "={{ $json.body.client_profile }}",
+              "type": "object"
+            },
+            {
+              "name": "has_required_fields",
+              "value": "={{ !!($json.body.news_item && $json.body.client_profile && $json.body.client_profile.industry && $json.body.client_profile.tone_of_voice) }}",
+              "type": "boolean"
+            }
+          ]
+        }
+      },
+      "id": "node-22",
+      "name": "22. Валідація вхідних даних (Set)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [220, 1000]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.has_required_fields }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "node-23",
+      "name": "23. IF: дані повні?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [440, 1000]
+    },
+    {
+      "parameters": {
+        "resource": "chat",
+        "operation": "create",
+        "modelId": {
+          "value": "gpt-4o-mini"
+        },
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "Ти — інструмент адаптації AI-новин під конкретного клієнта комунікаційної агенції plusone.\n\nПРАВИЛО №1 (найважливіше, ніколи не порушуй): тобі ЗАБОРОНЕНО вигадувати факти, цифри, цитати чи наслідки, яких немає у вхідному news_item. Якщо для якісної адаптації бракує інформації про новину або про клієнта — прямо вкажи це у полі missing_info, а НЕ вигадуй.\n\nВхідні дані:\n- news_item: {title, what_happened, why_it_matters, who_is_affected, source_links}\n- client_profile: {industry, tasks, audience, key_risks, tone_of_voice}\n\nЗавдання:\n1. Переформулюй 'чому це важливо' та 'кого це стосується', сфокусувавши саме на industry та audience клієнта.\n2. Запропонуй 1-2 конкретні дії, релевантні саме tasks і key_risks цього клієнта.\n3. Витримай заданий tone_of_voice.\n4. Якщо якогось поля client_profile чи news_item бракує — додай його назву в missing_info.\n\nПоверни ЛИШЕ JSON: {adapted_block: string, missing_info: string[], confidence: 'high'|'medium'|'low'}."
+            },
+            {
+              "role": "user",
+              "content": "={{ 'news_item: ' + JSON.stringify($json.news_item) + '\\n\\nclient_profile: ' + JSON.stringify($json.client_profile) }}"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "node-24",
+      "name": "24. AI: Адаптація новини під клієнта",
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1,
+      "position": [660, 900]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.message?.content || $json.output }}"
+      },
+      "id": "node-25",
+      "name": "25. Respond: адаптований блок",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [880, 900]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { error: 'Недостатньо вхідних даних', required: ['news_item', 'client_profile.industry', 'client_profile.tone_of_voice'], received: $json } }}"
+      },
+      "id": "node-26",
+      "name": "26. Respond: бракує даних",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [660, 1120]
+    }
+  ],
+  "connections": {
+    "1. Розклад запуску (Пн/Ср/Пт 08:00)": {
+      "main": [
+        [
+          { "node": "2. RSS OpenAI", "type": "main", "index": 0 },
+          { "node": "3. RSS Anthropic", "type": "main", "index": 0 },
+          { "node": "4. RSS Google AI Blog", "type": "main", "index": 0 },
+          { "node": "5. RSS TechCrunch AI", "type": "main", "index": 0 },
+          { "node": "6. RSS VentureBeat AI", "type": "main", "index": 0 },
+          { "node": "7. RSS Google Alerts (AI)", "type": "main", "index": 0 },
+          { "node": "8. Perplexity Sonar: пошук трендів AI", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "2. RSS OpenAI": {
+      "main": [
+        [ { "node": "9. Об'єднати всі джерела", "type": "main", "index": 0 } ]
+      ]
+    },
+    "3. RSS Anthropic": {
+      "main": [
+        [ { "node": "9. Об'єднати всі джерела", "type": "main", "index": 1 } ]
+      ]
+    },
+    "4. RSS Google AI Blog": {
+      "main": [
+        [ { "node": "9. Об'єднати всі джерела", "type": "main", "index": 2 } ]
+      ]
+    },
+    "5. RSS TechCrunch AI": {
+      "main": [
+        [ { "node": "9. Об'єднати всі джерела", "type": "main", "index": 3 } ]
+      ]
+    },
+    "6. RSS VentureBeat AI": {
+      "main": [
+        [ { "node": "9. Об'єднати всі джерела", "type": "main", "index": 4 } ]
+      ]
+    },
+    "7. RSS Google Alerts (AI)": {
+      "main": [
+        [ { "node": "9. Об'єднати всі джерела", "type": "main", "index": 5 } ]
+      ]
+    },
+    "8. Perplexity Sonar: пошук трендів AI": {
+      "main": [
+        [ { "node": "9. Об'єднати всі джерела", "type": "main", "index": 6 } ]
+      ]
+    },
+    "9. Об'єднати всі джерела": {
+      "main": [
+        [ { "node": "10. Нормалізація даних (Code)", "type": "main", "index": 0 } ]
+      ]
+    },
+    "10. Нормалізація даних (Code)": {
+      "main": [
+        [ { "node": "11. Фільтр за датою (останні 4 дні)", "type": "main", "index": 0 } ]
+      ]
+    },
+    "11. Фільтр за датою (останні 4 дні)": {
+      "main": [
+        [ { "node": "12. AI: Дедублікація та кластеризація", "type": "main", "index": 0 } ]
+      ]
+    },
+    "12. AI: Дедублікація та кластеризація": {
+      "main": [
+        [ { "node": "13. AI: Ранжування і відбір топ 3-5", "type": "main", "index": 0 } ]
+      ]
+    },
+    "13. AI: Ранжування і відбір топ 3-5": {
+      "main": [
+        [ { "node": "14. Отримати повний текст джерела", "type": "main", "index": 0 } ]
+      ]
+    },
+    "14. Отримати повний текст джерела": {
+      "main": [
+        [ { "node": "15. AI: Перевірка фактажу і чернетка блоку", "type": "main", "index": 0 } ]
+      ]
+    },
+    "15. AI: Перевірка фактажу і чернетка блоку": {
+      "main": [
+        [ { "node": "16. Збірка фінальної чернетки (Code)", "type": "main", "index": 0 } ]
+      ]
+    },
+    "16. Збірка фінальної чернетки (Code)": {
+      "main": [
+        [ { "node": "17. Google Sheets: зберегти чернетку", "type": "main", "index": 0 } ]
+      ]
+    },
+    "17. Google Sheets: зберегти чернетку": {
+      "main": [
+        [ { "node": "18. Telegram: сповіщення редактору", "type": "main", "index": 0 } ]
+      ]
+    },
+    "19. Telegram Trigger: команда /approve": {
+      "main": [
+        [ { "node": "20. Gmail: надіслати фінальну розсилку", "type": "main", "index": 0 } ]
+      ]
+    },
+    "21. Webhook: /customize-news": {
+      "main": [
+        [ { "node": "22. Валідація вхідних даних (Set)", "type": "main", "index": 0 } ]
+      ]
+    },
+    "22. Валідація вхідних даних (Set)": {
+      "main": [
+        [ { "node": "23. IF: дані повні?", "type": "main", "index": 0 } ]
+      ]
+    },
+    "23. IF: дані повні?": {
+      "main": [
+        [ { "node": "24. AI: Адаптація новини під клієнта", "type": "main", "index": 0 } ],
+        [ { "node": "26. Respond: бракує даних", "type": "main", "index": 0 } ]
+      ]
+    },
+    "24. AI: Адаптація новини під клієнта": {
+      "main": [
+        [ { "node": "25. Respond: адаптований блок", "type": "main", "index": 0 } ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "f7d5494d-ab02-4ec1-9876-02a8397a6184"
+}
